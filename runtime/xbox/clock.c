@@ -137,6 +137,12 @@ int clock_nanosleep(clockid_t clk_id, int flags,
     return nanosleep(rqtp, rmtp) == 0 ? 0 : errno;
 }
 
+/* clock() counts 1000 a second, as the XDK's own <time.h> says (CLOCKS_PER_SEC 1000) -- and every stock XDK library
+   (xmedia2's films among them) and every title built on the XDK headers was compiled against that. picolibc's
+   <time.h>, which this file sees, has no PowerPC rate and defaults to 1000000: at that rate a library built for the
+   XDK sees time pass a thousand times too fast (an XMV film reaches its end after a frame or two). */
+#define RXDK_CLOCKS_PER_SEC 1000ULL
+
 clock_t clock(void)
 {
     unsigned long long freq; rxdk_query_perf_freq64(&freq);
@@ -149,13 +155,12 @@ clock_t clock(void)
     sec = c / freq;
     rem = c % freq;
     /* split to avoid 64-bit overflow on c * CLOCKS_PER_SEC */
-    return (clock_t)(sec * (unsigned long long)CLOCKS_PER_SEC
-                     + (rem * (unsigned long long)CLOCKS_PER_SEC) / freq);
+    return (clock_t)(sec * RXDK_CLOCKS_PER_SEC + (rem * RXDK_CLOCKS_PER_SEC) / freq);
 }
 
 clock_t times(struct tms *buf)
 {
-    /* CLK_TCK == CLOCKS_PER_SEC here, so times() shares clock()'s scale. There
+    /* times() shares clock()'s scale, 1000 a second (CLK_TCK in the XDK's headers). There
        is no per-process CPU accounting on Xbox (one dedicated title), so the
        elapsed monotonic time is reported as user time; the rest are zero. */
     clock_t t = clock();
