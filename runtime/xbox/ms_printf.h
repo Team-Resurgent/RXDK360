@@ -36,6 +36,13 @@ void __rxdk_ms_format_free(void *heap);
  */
 int __rxdk_vsnprintf_core(char *s, size_t n, const char *fmt, va_list ap);
 
+/* picolibc's vswprintf, renamed (tools/build_libc.py): C99 wide formatting with
+ * no translation. The public vswprintf translates and then calls this, so every
+ * wide path -- swprintf, swprintf_s, _snwprintf, _vsnwprintf, wsprintfW and the
+ * compat header's inline overloads, which all reach vswprintf -- reads %S and a
+ * bare %s the MSVC way, and none translates twice. */
+int __rxdk_vswprintf_core(wchar_t *s, size_t n, const wchar_t *fmt, va_list ap);
+
 /* Comfortably larger than any format string in the SDK or its samples, so the
  * heap path is effectively unused. */
 #define RXDK_MS_FORMAT_STACK 256

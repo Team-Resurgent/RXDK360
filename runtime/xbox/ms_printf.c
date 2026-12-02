@@ -21,9 +21,10 @@
  * sprintf(buf, "d:\\%S", L"Media\\") came out as the literal text "d:\%S".
  *
  * Rather than patch the vendored picolibc engine, the entry points that titles
- * actually reach translate the format first. sprintf and swprintf live here
- * because picolibc's versions are excluded from the build in libs/libc/build.zig;
- * the MSVC-spelled _vsnprintf and _snwprintf translate in msvc_crt.c.
+ * actually reach translate the format first. sprintf, swprintf and vswprintf
+ * live here (picolibc's are excluded or renamed in tools/build_libc.py);
+ * the MSVC-spelled wrappers in ms_crt_compat.c and rxdk_msvcrt_compat.h forward
+ * to vsnprintf/vswprintf and so are translated there.
  *
  * MSVC's %I64/%I32 size prefixes are respelled here too: picolibc knows only the
  * C99 length modifiers, so "%I64d" came out as the literal text "%I64d".
@@ -255,19 +256,31 @@ int __cdecl sprintf(char *s, const char *fmt, ...)
     return r;
 }
 
-int __cdecl swprintf(wchar_t *s, size_t n, const wchar_t *fmt, ...)
+/*
+ * The wide printf family all comes here: the MSVC-spelled wrappers
+ * (ms_crt_compat.c, rxdk_msvcrt_compat.h) forward to vswprintf, so translating
+ * once here covers them. Before, only swprintf translated, and swprintf_s's
+ * L"...%S" printed the literal "%S" in the XDK samples.
+ */
+int __cdecl vswprintf(wchar_t *s, size_t n, const wchar_t *fmt, va_list ap)
 {
     wchar_t stack[RXDK_MS_FORMAT_STACK];
     wchar_t *heap;
     const wchar_t *use = __rxdk_ms_wformat(fmt, stack, RXDK_MS_FORMAT_STACK, &heap);
+    int r = __rxdk_vswprintf_core(s, n, use, ap);
+
+    __rxdk_ms_format_free(heap);
+    return r;
+}
+
+int __cdecl swprintf(wchar_t *s, size_t n, const wchar_t *fmt, ...)
+{
     va_list ap;
     int r;
 
     va_start(ap, fmt);
-    r = vswprintf(s, n, use, ap);
+    r = vswprintf(s, n, fmt, ap); /* translation happens once, in vswprintf */
     va_end(ap);
-
-    __rxdk_ms_format_free(heap);
     return r;
 }
 
@@ -333,12 +346,7 @@ int __cdecl wvsprintfA(char *buf, const char *fmt, va_list ap)
 
 int __cdecl wvsprintfW(wchar_t *buf, const wchar_t *fmt, va_list ap)
 {
-    wchar_t stack[RXDK_MS_FORMAT_STACK];
-    wchar_t *heap;
-    const wchar_t *use = __rxdk_ms_wformat(fmt, stack, RXDK_MS_FORMAT_STACK, &heap);
-    int r = vswprintf(buf, RXDK_WSPRINTF_MAX, use, ap);
-    __rxdk_ms_format_free(heap);
-    return r;
+    return vswprintf(buf, RXDK_WSPRINTF_MAX, fmt, ap); /* vswprintf translates */
 }
 
 int __cdecl wsprintfA(char *buf, const char *fmt, ...)

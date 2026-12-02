@@ -42,6 +42,9 @@ RENAME_SYMBOLS = {
     ("string", "memcpy.c"): ("memcpy", "__rxdk_memcpy_vector"),
     ("string", "memmove.c"): ("memmove", "__rxdk_memmove_vector"),
     ("string", "mempcpy.c"): ("mempcpy", "__rxdk_mempcpy_vector"),
+    # runtime/xbox/ms_printf.c's vswprintf translates MSVC's wide format
+    # (%s wide, %S narrow) and then formats through picolibc's, renamed here.
+    ("stdio", "vswprintf.c"): ("vswprintf", "__rxdk_vswprintf_core"),
 }
 # Files that must not use the vector or floating-point units. The build checks
 # their objects contain no VMX/FP instruction.
